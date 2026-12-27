@@ -1,8 +1,8 @@
 // Live ticking view counter, rendered as a rolling odometer.
 // Anchored to a real timestamp so the count is accurate no matter when the page loads,
 // and keeps climbing in real time rather than resetting on reload.
-const EPOCH_MS = new Date('2026-10-31T00:00:00-04:00').getTime();
-const BASE_VIEWS = 201800000;
+const EPOCH_MS = new Date('2026-12-27T10:16:00-05:00').getTime();
+const BASE_VIEWS = 257000000;
 const DAILY_RATE = 80000;
 const RATE_PER_MS = DAILY_RATE / 86400000;
 
@@ -167,7 +167,7 @@ const CLIENTS = {
       ['300,000+', 'watch hours'],
     ],
     highlight: null,
-    link: 'https://www.tiktok.com/@joebartvault',
+    link: 'https://www.tiktok.com/@myphilosophi',
     linkPlatform: 'tiktok',
   },
   sidemen: {
@@ -311,63 +311,129 @@ document.querySelectorAll('[data-close-modal]').forEach((link) => {
 wireOverlay(modalOverlay, modalClose);
 wireOverlay(aboutOverlay, aboutClose);
 
-// Video carousel — only the centered clip plays, muted, and everything pauses
-// once the section leaves the screen so it isn't decoding video in the background.
-const videoTrack = document.getElementById('videoTrack');
-
-if (videoTrack) {
+// Video carousel — a continuous ring of clips.
+// One number, `position`, says where the ring is turned to. Every slide's place,
+// size and blur is worked out from its distance to that number, so there is no
+// start, end or hidden swap for a viewer to catch. Only the centre clip plays.
+// Kept inside its own function so its helpers can't replace same-named ones
+// elsewhere in this file (the view counter has a tick() too).
+function initVideoCarousel(videoTrack) {
   const personalSection = document.getElementById('personal-work');
   const dots = Array.from(document.querySelectorAll('#videoDots .dot'));
-  const prevBtn = document.getElementById('videoPrev');
-  const nextBtn = document.getElementById('videoNext');
+  const originals = Array.from(videoTrack.querySelectorAll('.carousel-slide'));
+  const clipCount = originals.length;
 
-  const realSlides = Array.from(videoTrack.querySelectorAll('.carousel-slide'));
-  const realCount = realSlides.length;
-
-  // Lay the clips out twice end to end. Because the run repeats every
-  // `realCount` slides, any position has an identical twin one run away, which
-  // lets us shift the track back into the middle without anything changing on
-  // screen. The carousel therefore never has to rest on an outermost slide,
-  // which is what used to leave a blank gap beside it.
-  realSlides.forEach((slide) => {
-    const copy = slide.cloneNode(true);
-    copy.classList.remove('is-active');
-    videoTrack.appendChild(copy);
-  });
+  // Four slides can be in view mid-move, so three clips need a second set.
+  originals.forEach((slide) => videoTrack.appendChild(slide.cloneNode(true)));
 
   const slides = Array.from(videoTrack.querySelectorAll('.carousel-slide'));
   const videos = slides.map((slide) => slide.querySelector('video'));
-  videos.forEach((video) => { video.muted = true; });
-
-  // Only slides with a neighbour on both sides may be rested on.
-  const MIN_POSITION = 1;
-  const MAX_POSITION = slides.length - 2;
-  const LOOP = realCount;
+  const ringSize = slides.length;
 
   // Autoplaying video is disorienting with reduced motion on, so those
   // visitors get normal playback controls instead.
   const autoplayAllowed = !reducedMotion;
-  if (!autoplayAllowed) videos.forEach((v) => { v.controls = true; });
 
-  let activeIndex = MIN_POSITION;
+  videos.forEach((video) => {
+    video.muted = true;
+    video.controls = !autoplayAllowed;
+    // Asking for an early frame stops iPhones showing an empty box before playback.
+    video.src = `${video.getAttribute('src')}#t=0.001`;
+  });
 
-  const realIndexOf = (pos) => ((pos % realCount) + realCount) % realCount;
+  const GAP = 20;
+  const SPRING = 9; // higher settles faster
+  const AUTO_ADVANCE_MS = 15000;
+  const phoneLayout = window.matchMedia('(max-width: 720px)');
 
-  // Slides are evenly spaced, so one slide's worth of scrolling is constant.
-  // Read live rather than cached so it survives resizes.
-  const stride = () => (slides.length > 1 ? slides[1].offsetLeft - slides[0].offsetLeft : 0);
+  let position = 0; // where the ring is now
+  let target = 0; // where it is heading, always a whole slide
+  let velocity = 0;
+  let stride = 1;
+  let frame = null;
+  let lastTime = null;
+  let autoTimer = null;
+  let drag = null;
 
-  // Measured fresh rather than cached from an observer entry: the observer can
-  // deliver several batched records at once, and a stale one would pause playback.
+  const mod = (n, size) => ((n % size) + size) % size;
+  const activeSlide = () => mod(target, ringSize);
+  // Shortest signed distance around a loop of the given size.
+  const around = (distance, size) => mod(distance + size / 2, size) - size / 2;
+
+  function render() {
+    const phone = phoneLayout.matches;
+
+    slides.forEach((slide, i) => {
+      const offset = around(i - position, ringSize);
+      const distance = Math.abs(offset);
+      const near = Math.min(distance, 1);
+      // Gone well before the point where a slide crosses to the other side.
+      const edgeFade = Math.min(1, Math.max(0, 2.5 - distance) * 2);
+
+      const scale = phone ? 1 : 1 - 0.1 * near;
+      const opacity = (phone ? 1 : 1 - 0.6 * near) * edgeFade;
+      const blur = phone ? 0 : 4 * near;
+
+      slide.style.transform = `translate3d(${offset * stride}px, 0, 0) scale(${scale})`;
+      slide.style.opacity = opacity;
+      slide.style.filter = blur > 0.05 ? `blur(${blur}px)` : 'none';
+      slide.style.visibility = opacity > 0 ? 'visible' : 'hidden';
+      slide.style.zIndex = distance < 0.5 ? 1 : 0;
+    });
+  }
+
+  // A critically damped spring: no overshoot, and because it carries its speed,
+  // clicking again mid-move speeds it along instead of restarting it.
+  function tick(now) {
+    // Time only from frame to frame, and only forwards: a stale timestamp after
+    // the page has been hidden would otherwise blow the spring up.
+    const dt = Math.min(Math.max((now - (lastTime ?? now)) / 1000, 0), 0.05);
+    lastTime = now;
+
+    const distance = position - target;
+    const pull = (velocity + SPRING * distance) * dt;
+    const decay = Math.exp(-SPRING * dt);
+    velocity = (velocity - SPRING * pull) * decay;
+    position = target + (distance + pull) * decay;
+
+    if (Math.abs(position - target) < 0.0005 && Math.abs(velocity) < 0.005) {
+      position = target;
+      velocity = 0;
+      frame = null;
+    } else {
+      frame = requestAnimationFrame(tick);
+    }
+    render();
+  }
+
+  function animate() {
+    if (reducedMotion) {
+      position = target;
+      render();
+    } else if (!frame) {
+      lastTime = null;
+      frame = requestAnimationFrame(tick);
+    }
+  }
+
+  function measure() {
+    const slideWidth = slides[0].offsetWidth;
+    // On a phone, neighbours wait fully off screen so one clip shows at a time.
+    stride = (phoneLayout.matches ? videoTrack.clientWidth : slideWidth) + GAP;
+    render();
+  }
+
   function sectionInView() {
     const rect = personalSection.getBoundingClientRect();
     return rect.bottom > 0 && rect.top < window.innerHeight;
   }
 
   function syncPlayback() {
-    const visible = sectionInView();
+    const active = activeSlide();
+    const canPlay = autoplayAllowed && sectionInView();
+
     videos.forEach((video, i) => {
-      if (autoplayAllowed && visible && i === activeIndex) {
+      if (canPlay && i === active) {
         const played = video.play();
         // Browsers reject autoplay in some contexts; failing quietly is fine.
         if (played) played.catch(() => {});
@@ -375,251 +441,224 @@ if (videoTrack) {
         video.pause();
       }
     });
+
+    // Buffer the next clip so it is already moving when it arrives.
+    if (canPlay) videos[mod(target + 1, ringSize)].preload = 'auto';
   }
-
-  function setActive(index) {
-    activeIndex = index;
-    slides.forEach((slide, i) => slide.classList.toggle('is-active', i === index));
-
-    const real = realIndexOf(index);
-    dots.forEach((dot, i) => dot.classList.toggle('active', i === real));
-    syncPlayback();
-  }
-
-  function goTo(index) {
-    videoTrack.scrollTo({ left: stride() * index, behavior: 'smooth' });
-  }
-
-  // Repositions without animating, for shifting between identical twins.
-  function jumpTo(index) {
-    videoTrack.style.scrollBehavior = 'auto';
-    videoTrack.scrollLeft = stride() * index;
-    videoTrack.style.scrollBehavior = '';
-  }
-
-  // Move to the twin of the current slide one run away. Same clip, same frame,
-  // so nothing changes on screen — it just buys room to keep scrolling.
-  function shiftBy(offset) {
-    const twin = activeIndex + offset;
-    const from = videos[activeIndex];
-    const to = videos[twin];
-
-    if (from && to) {
-      try {
-        to.currentTime = from.currentTime;
-      } catch (err) {
-        /* seeking can throw if metadata isn't ready — starting over is fine */
-      }
-    }
-
-    jumpTo(twin);
-    setActive(twin);
-  }
-
-  // Pull the resting position back between the guard slides. Done before a move
-  // rather than after, so a neighbour is always in place on both sides.
-  function normalize() {
-    while (activeIndex > MAX_POSITION) shiftBy(-LOOP);
-    while (activeIndex < MIN_POSITION) shiftBy(LOOP);
-  }
-
-  // Advance on its own, but only while the section is actually on screen.
-  const AUTO_ADVANCE_MS = 15000;
-  let autoTimer = null;
 
   function stopAuto() {
-    clearInterval(autoTimer);
+    clearTimeout(autoTimer);
     autoTimer = null;
   }
 
   function startAuto() {
     stopAuto();
-    if (!autoplayAllowed || !sectionInView()) return;
-    autoTimer = setInterval(() => step(1), AUTO_ADVANCE_MS);
+    if (!autoplayAllowed || drag || document.hidden || !sectionInView()) return;
+    autoTimer = setTimeout(() => goTo(target + 1), AUTO_ADVANCE_MS);
   }
 
-  // Shuffle back into range first, then animate a single slide. Since the
-  // reposition happens up front, the visible move is always one clean step with
-  // clips either side of it.
-  function step(direction) {
-    normalize();
-
-    let target = activeIndex + direction;
-    if (target > MAX_POSITION || target < MIN_POSITION) {
-      shiftBy(direction > 0 ? -LOOP : LOOP);
-      target = activeIndex + direction;
-    }
-
-    goTo(target);
-    startAuto();
-  }
-
-  // Jump straight to a clip, picking whichever of its twins is closest.
-  function goToReal(realIdx) {
-    normalize();
-
-    let best = null;
-    for (let pos = MIN_POSITION; pos <= MAX_POSITION; pos += 1) {
-      if (realIndexOf(pos) !== realIdx) continue;
-      if (best === null || Math.abs(pos - activeIndex) < Math.abs(best - activeIndex)) best = pos;
-    }
-
-    if (best !== null) goTo(best);
-    startAuto();
-  }
-
-  prevBtn.addEventListener('click', () => step(-1));
-  nextBtn.addEventListener('click', () => step(1));
-  dots.forEach((dot, i) => dot.addEventListener('click', () => goToReal(i)));
-
-  // Whichever slide sits nearest the middle is the active one. Measuring the
-  // centre beats an IntersectionObserver here, since the blurred neighbours are
-  // partly on screen too and would otherwise register as active.
-  function updateActiveFromScroll() {
-    const trackRect = videoTrack.getBoundingClientRect();
-    const trackCenter = trackRect.left + trackRect.width / 2;
-
-    let nearest = 0;
-    let smallestGap = Infinity;
-
-    slides.forEach((slide, i) => {
-      const rect = slide.getBoundingClientRect();
-      const gap = Math.abs(rect.left + rect.width / 2 - trackCenter);
-      if (gap < smallestGap) {
-        smallestGap = gap;
-        nearest = i;
-      }
+  function goTo(next) {
+    target = next;
+    const clip = mod(target, clipCount);
+    dots.forEach((dot, i) => {
+      dot.classList.toggle('active', i === clip);
+      if (i === clip) dot.setAttribute('aria-current', 'true');
+      else dot.removeAttribute('aria-current');
     });
+    slides.forEach((slide, i) => { slide.inert = i !== activeSlide(); });
 
-    if (nearest !== activeIndex) setActive(nearest);
+    syncPlayback();
+    animate();
+    startAuto();
   }
 
-  // Keeps dots and playback in sync with swipes as well as button presses,
-  // throttled to one measurement per frame. The debounce detects when scrolling
-  // has come to rest, which is when a copy can be swapped for its real twin.
-  let scrollFrame = null;
-  let settleTimer = null;
-
-  videoTrack.addEventListener(
-    'scroll',
-    () => {
-      if (!scrollFrame) {
-        scrollFrame = requestAnimationFrame(() => {
-          scrollFrame = null;
-          updateActiveFromScroll();
-        });
-      }
-
-      // A free swipe can still come to rest on a guard slide; tidy that up once
-      // the scrolling stops so the next move has room on both sides.
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(normalize, 150);
-    },
-    { passive: true }
-  );
-
-  // Slide spacing changes with the viewport, so re-pin the current slide.
-  let resizeTimer = null;
-  window.addEventListener('resize', () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => jumpTo(activeIndex), 150);
+  document.getElementById('videoPrev').addEventListener('click', () => goTo(target - 1));
+  document.getElementById('videoNext').addEventListener('click', () => goTo(target + 1));
+  dots.forEach((dot, i) => {
+    dot.addEventListener('click', () => goTo(target + around(i - target, clipCount)));
   });
 
-  const sectionObserver = new IntersectionObserver(
-    () => {
-      syncPlayback();
-      if (sectionInView()) startAuto();
-      else stopAuto();
-    },
-    { threshold: [0, 0.25] }
-  );
-  sectionObserver.observe(personalSection);
+  // Swipe or drag. Skipped alongside playback controls, whose scrubber needs
+  // the same gesture.
+  if (autoplayAllowed) {
+    videoTrack.addEventListener('pointerdown', (e) => {
+      if (drag || e.button !== 0) return;
+      drag = { id: e.pointerId, startX: e.clientX, x: e.clientX, time: e.timeStamp, from: position, speed: 0 };
+      cancelAnimationFrame(frame);
+      frame = null;
+      stopAuto();
+      videoTrack.setPointerCapture(e.pointerId);
+      videoTrack.classList.add('is-dragging');
+    });
+
+    videoTrack.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const elapsed = Math.max(e.timeStamp - drag.time, 1);
+      const speed = (-(e.clientX - drag.x) / stride / elapsed) * 1000;
+      drag.speed = drag.speed * 0.6 + speed * 0.4;
+      drag.x = e.clientX;
+      drag.time = e.timeStamp;
+      position = drag.from - (e.clientX - drag.startX) / stride;
+      render();
+    });
+
+    const endDrag = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      // A finger that paused before lifting isn't a flick.
+      velocity = e.type === 'pointerup' && e.timeStamp - drag.time < 80 ? drag.speed : 0;
+      const start = Math.round(drag.from);
+      const landing = Math.round(position + velocity * 0.15);
+      drag = null;
+      videoTrack.classList.remove('is-dragging');
+      goTo(Math.max(start - 1, Math.min(start + 1, landing)));
+    };
+    videoTrack.addEventListener('pointerup', endDrag);
+    videoTrack.addEventListener('pointercancel', endDrag);
+  }
+
+  new ResizeObserver(measure).observe(videoTrack);
+
+  new IntersectionObserver(() => {
+    syncPlayback();
+    startAuto();
+  }, { threshold: [0, 0.25] }).observe(personalSection);
 
   // Browsers pause video when a tab is hidden; pick playback back up on return.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      syncPlayback();
-      startAuto();
-    } else {
-      stopAuto();
-    }
+    if (!document.hidden) syncPlayback();
+    startAuto();
   });
 
-  // Open on the first clip. Setting the scroll position directly also pins the
-  // snap container, which can otherwise settle on the wrong slide while the
-  // videos are still sizing.
-  let startIndex = 0;
-  while (startIndex < MIN_POSITION) startIndex += LOOP;
-
-  jumpTo(startIndex);
-  setActive(startIndex);
+  measure();
+  goTo(0);
 }
 
-// Project screenshot carousel — crossfades between stacked images.
-const projectShots = document.getElementById('projectShots');
+const videoTrack = document.getElementById('videoTrack');
+if (videoTrack) initVideoCarousel(videoTrack);
 
-if (projectShots) {
-  const shotImages = Array.from(projectShots.querySelectorAll('img'));
-  const shotDots = Array.from(document.querySelectorAll('#projectDots .dot'));
-  const shotsPrev = document.getElementById('shotsPrev');
-  const shotsNext = document.getElementById('shotsNext');
+// Picture carousels (Strike screenshots, Stock The Block photos) — each one
+// crossfades between stacked images. Its dots are the element right after it.
+function initShots(shots) {
+  const images = Array.from(shots.querySelectorAll('img'));
+  const dots = Array.from(shots.nextElementSibling.querySelectorAll('.dot'));
 
-  // Slow enough that a screen can actually be read before it changes.
-  const SHOT_INTERVAL_MS = 6000;
-  let shotIndex = 0;
-  let shotTimer = null;
+  // Slow enough that a picture can actually be looked at before it changes.
+  const INTERVAL_MS = 6000;
+  let current = 0;
+  let timer = null;
 
-  function showShot(index) {
-    shotIndex = (index + shotImages.length) % shotImages.length;
-    shotImages.forEach((img, i) => img.classList.toggle('is-active', i === shotIndex));
-    shotDots.forEach((dot, i) => dot.classList.toggle('active', i === shotIndex));
+  function show(index) {
+    current = (index + images.length) % images.length;
+    images.forEach((img, i) => img.classList.toggle('is-active', i === current));
+    dots.forEach((dot, i) => dot.classList.toggle('active', i === current));
   }
 
-  function stopShots() {
-    clearInterval(shotTimer);
-    shotTimer = null;
+  function stop() {
+    clearInterval(timer);
+    timer = null;
   }
 
-  function startShots() {
-    stopShots();
+  function start() {
+    stop();
     if (reducedMotion) return;
-    shotTimer = setInterval(() => showShot(shotIndex + 1), SHOT_INTERVAL_MS);
+    timer = setInterval(() => show(current + 1), INTERVAL_MS);
   }
 
   // Manual navigation restarts the countdown so it doesn't advance right after.
-  function goToShot(index) {
-    showShot(index);
-    startShots();
+  function goTo(index) {
+    show(index);
+    start();
   }
 
-  shotsPrev.addEventListener('click', () => goToShot(shotIndex - 1));
-  shotsNext.addEventListener('click', () => goToShot(shotIndex + 1));
-  shotDots.forEach((dot, i) => dot.addEventListener('click', () => goToShot(i)));
+  shots.querySelector('.prev').addEventListener('click', () => goTo(current - 1));
+  shots.querySelector('.next').addEventListener('click', () => goTo(current + 1));
+  dots.forEach((dot, i) => dot.addEventListener('click', () => goTo(i)));
 
   // Hold still while someone is looking closely.
-  projectShots.addEventListener('mouseenter', stopShots);
-  projectShots.addEventListener('mouseleave', startShots);
+  shots.addEventListener('mouseenter', stop);
+  shots.addEventListener('mouseleave', start);
 
   // A fade has no native swipe, so a light touch handler covers phones.
   let touchStartX = null;
-  projectShots.addEventListener('touchstart', (e) => {
+  shots.addEventListener('touchstart', (e) => {
     touchStartX = e.touches[0].clientX;
   }, { passive: true });
-  projectShots.addEventListener('touchend', (e) => {
+  shots.addEventListener('touchend', (e) => {
     if (touchStartX === null) return;
     const delta = e.changedTouches[0].clientX - touchStartX;
     touchStartX = null;
-    if (Math.abs(delta) > 40) goToShot(delta < 0 ? shotIndex + 1 : shotIndex - 1);
+    if (Math.abs(delta) > 40) goTo(delta < 0 ? current + 1 : current - 1);
   }, { passive: true });
 
   // Only cycle while on screen.
-  const shotsObserver = new IntersectionObserver(() => {
-    const rect = projectShots.getBoundingClientRect();
-    const onScreen = rect.bottom > 0 && rect.top < window.innerHeight;
-    if (onScreen) startShots();
-    else stopShots();
-  }, { threshold: [0, 0.25] });
-  shotsObserver.observe(projectShots);
+  new IntersectionObserver(() => {
+    const rect = shots.getBoundingClientRect();
+    if (rect.bottom > 0 && rect.top < window.innerHeight) start();
+    else stop();
+  }, { threshold: [0, 0.25] }).observe(shots);
 
-  showShot(0);
+  show(0);
+}
+
+document.querySelectorAll('.shots').forEach(initShots);
+
+// Stock The Block totals, read from its public delivery log so the card keeps up
+// on its own. If the log can't be reached, the figures in the page stay put.
+async function refreshStockTheBlock() {
+  const LOG = 'https://firestore.googleapis.com/v1/projects/stock-the-block/databases/(default)/documents';
+  const from = [{ collectionId: 'publicLog' }];
+  const ask = async (method, body) => {
+    const response = await fetch(`${LOG}:${method}`, { method: 'POST', body: JSON.stringify(body) });
+    if (!response.ok) throw new Error(`Delivery log: ${response.status}`);
+    return response.json();
+  };
+  const number = (value) => Number(value?.integerValue ?? value?.doubleValue ?? 0);
+
+  // Adding up only the verified rows would need an index on their database, so
+  // total the whole log and take off anything still waiting to be verified.
+  const [[totals], waiting] = await Promise.all([
+    ask('runAggregationQuery', {
+      structuredAggregationQuery: {
+        structuredQuery: { from },
+        aggregations: [
+          { alias: 'deliveries', count: {} },
+          { alias: 'pounds', sum: { field: { fieldPath: 'weightLbs' } } },
+        ],
+      },
+    }),
+    ask('runQuery', {
+      structuredQuery: {
+        from,
+        select: { fields: [{ fieldPath: 'weightLbs' }] },
+        where: {
+          fieldFilter: { field: { fieldPath: 'status' }, op: 'NOT_EQUAL', value: { stringValue: 'accepted' } },
+        },
+      },
+    }),
+  ]);
+
+  const unverified = waiting.filter((row) => row.document);
+  const { deliveries, pounds } = totals.result.aggregateFields;
+  const verifiedDeliveries = number(deliveries) - unverified.length;
+  const verifiedPounds = number(pounds)
+    - unverified.reduce((sum, row) => sum + number(row.document.fields?.weightLbs), 0);
+
+  // Rounded down, so the "+" is always true.
+  const showFloor = (id, value, step) => {
+    if (value >= step) {
+      document.getElementById(id).textContent = `${(Math.floor(value / step) * step).toLocaleString('en-US')}+`;
+    }
+  };
+  showFloor('stbPounds', verifiedPounds, 100);
+  showFloor('stbDeliveries', verifiedDeliveries, 10);
+}
+
+const stockTheBlock = document.getElementById('stockTheBlock');
+if (stockTheBlock) {
+  // Ask only once a visitor is getting close to the card.
+  new IntersectionObserver((entries, observer) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    refreshStockTheBlock().catch(() => {});
+  }, { rootMargin: '600px' }).observe(stockTheBlock);
 }

@@ -24,7 +24,7 @@
 
     <p class="tagline reveal">Senior at Stuyvesant High School. I help content creators grow through short-form video strategy.</p>
 
-    <p class="stat-line reveal"><strong>$20,000+</strong> in revenue from content marketing, and <strong><span id="viewCount"></span></strong> views generated across all platforms.</p>
+    <p class="stat-line reveal"><strong>$25,000+</strong> in revenue from content marketing, and <strong><span id="viewCount"></span></strong> views generated across all platforms.</p>
 
     <div class="social-row reveal">
       <a href="mailto:sajidrahmanedu@gmail.com" aria-label="Email" title="Email">
@@ -47,7 +47,7 @@
     <h2 class="reveal">My Personal Work</h2>
     <p class="section-intro reveal">Outside of client work, I make videos breaking down financial concepts I find genuinely interesting — where my passion for finance meets video editing and production.</p>
 
-    <div class="carousel reveal reveal-fade">
+    <div class="carousel reveal">
       <button class="carousel-arrow prev" id="videoPrev" aria-label="Previous video">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
@@ -184,6 +184,57 @@
     <h2 class="reveal">Leadership &amp; Involvement</h2>
 
     <div class="card-grid two-col">
+      <!-- Pounds and deliveries refresh from stocktheblock.com's public log (script.js);
+           the figures here are the fallback. Volunteers: News 12, Dec 2026. -->
+      <div class="card card-wide card-media reveal" id="stockTheBlock">
+        <div>
+          <h3>Stock The Block</h3>
+          <ul class="timeline">
+            <li>
+              <span>Deputy Director, Executive Board <em>(current)</em></span>
+              <p class="role-desc">Lead a student-led initiative that brings sealed, unopened school lunches to community fridges and food pantries the same afternoon, keeping every team moving together day to day. Each delivery is posted to a public log.</p>
+            </li>
+          </ul>
+
+          <div class="wide-stats">
+            <div><strong id="stbPounds">3,900+</strong><span>pounds of food rescued</span></div>
+            <div><strong id="stbDeliveries">140+</strong><span>verified deliveries</span></div>
+            <div><strong>10</strong><span>partner schools</span></div>
+            <div><strong>65</strong><span>student volunteers</span></div>
+          </div>
+
+          <div class="card-links">
+            <a class="modal-link" href="https://stocktheblock.com/" target="_blank" rel="noopener">Visit website</a>
+            <a class="modal-link" href="https://brooklyn.news12.com/stock-the-block-brooklyn-student-led-group-rescues-leftover-cafeteria-food-to-bridge-food-access-gaps-in-community" target="_blank" rel="noopener">Featured on News 12</a>
+          </div>
+        </div>
+
+        <div>
+          <div class="shots shots--portrait" aria-roledescription="carousel" aria-label="Stock The Block photos">
+            <img class="is-active" src="assets/stocktheblock1.jpg" alt="Insulated bags packed with sealed food, ringed by student volunteers" decoding="async" loading="lazy">
+            <img src="assets/stocktheblock2.jpg" alt="An insulated bag filled with sandwiches, apple slices and carrots" decoding="async" loading="lazy">
+            <img src="assets/stocktheblock3.jpg" alt="A community fridge stocked with snacks and milk" decoding="async" loading="lazy">
+            <img src="assets/stocktheblock4.jpg" alt="Apples, milk and packaged snacks dropped off at a community fridge" decoding="async" loading="lazy">
+            <img src="assets/stocktheblock5.jpg" alt="Three delivery bags of sandwiches, pretzels and fruit" decoding="async" loading="lazy">
+
+            <button class="carousel-arrow prev" aria-label="Previous photo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <button class="carousel-arrow next" aria-label="Next photo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+          </div>
+
+          <div class="carousel-dots">
+            <button class="dot" aria-label="Photo 1"></button>
+            <button class="dot" aria-label="Photo 2"></button>
+            <button class="dot" aria-label="Photo 3"></button>
+            <button class="dot" aria-label="Photo 4"></button>
+            <button class="dot" aria-label="Photo 5"></button>
+          </div>
+        </div>
+      </div>
+
       <div class="card reveal">
         <h3>Stuyvesant Muslim Students Association</h3>
         <ul class="timeline">
@@ -202,8 +253,8 @@
             <p class="role-desc">Assisted students with learning SHSAT/SAT concepts (average of 100+ point increase on SAT practice tests).</p>
           </li>
           <li>
-            <span class="timeline-date">Summer 2026</span>
-            <span>Head of Marketing <em>(current)</em></span>
+            <span class="timeline-date">Jun 2026 – Aug 2026</span>
+            <span>Head of Marketing</span>
             <p class="role-desc">Spearheaded marketing campaigns utilizing digital platforms, including Facebook Ads, to drive more sales (15% increase in enrollment).</p>
           </li>
         </ul>
@@ -232,22 +283,22 @@
 
               <p class="track-desc">As financial instruments like options grow in complexity, my platform aids in allowing users to learn how decisions and outlooks on a stock's future performance can impact the choice of financial instrument to use using knowledge backed by mathematics, and technology.</p>
 
-              <div class="shots" id="projectShots" aria-roledescription="carousel" aria-label="Strike screenshots">
-                <img src="assets/project1.png" alt="Strike screenshot 1" decoding="async">
+              <div class="shots" aria-roledescription="carousel" aria-label="Strike screenshots">
+                <img class="is-active" src="assets/project1.png" alt="Strike screenshot 1" decoding="async">
                 <img src="assets/project2.png" alt="Strike screenshot 2" decoding="async" loading="lazy">
                 <img src="assets/project3.png" alt="Strike screenshot 3" decoding="async" loading="lazy">
                 <img src="assets/project4.png" alt="Strike screenshot 4" decoding="async" loading="lazy">
                 <img src="assets/project5.png" alt="Strike screenshot 5" decoding="async" loading="lazy">
 
-                <button class="carousel-arrow prev" id="shotsPrev" aria-label="Previous screenshot">
+                <button class="carousel-arrow prev" aria-label="Previous screenshot">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
                 </button>
-                <button class="carousel-arrow next" id="shotsNext" aria-label="Next screenshot">
+                <button class="carousel-arrow next" aria-label="Next screenshot">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
                 </button>
               </div>
 
-              <div class="carousel-dots" id="projectDots">
+              <div class="carousel-dots">
                 <button class="dot" aria-label="Screenshot 1"></button>
                 <button class="dot" aria-label="Screenshot 2"></button>
                 <button class="dot" aria-label="Screenshot 3"></button>
